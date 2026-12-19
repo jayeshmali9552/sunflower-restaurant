@@ -1,0 +1,48 @@
+# Render Blueprint for Sunflower Restaurant (Backend API + Managed PostgreSQL)
+# Pair with Vercel for the frontend, OR remove BACKEND_ONLY and run `npm run build` to host both on Render.
+
+databases:
+  - name: sunflower-db
+    plan: free
+    databaseName: sunflower_db
+    user: sunflower_user
+
+services:
+  - type: web
+    name: sunflower-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev
+    startCommand: npm run start:render
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BACKEND_ONLY
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sunflower-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
