@@ -28,7 +28,7 @@ import {
   roles,
   users,
 } from './src/db/schema.ts';
-import { ensureDatabaseSeeded, ensureTablesExist, generateTableQrDataUrl, syncTableQrUrlsIfNeeded } from './src/db/seed.ts';
+import { ensureDatabaseSeeded, ensureTablesExist, generateTableQrDataUrl, syncTableQrUrlsIfNeeded, waitForSeedIfNeeded } from './src/db/seed.ts';
 import {
   clearRazorpayOwnerSettings,
   createRazorpayOrder,
@@ -466,15 +466,29 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-// Lazy seed on API traffic (zero startup probes)
+// ── Startup: kick off DB seed in the background immediately.
+// Runs once per process. The HTTP server stays ready instantly — no
+// cold-start penalty on the very first request.
+{
+  const startupBaseUrl = process.env['APP_URL']?.trim().replace(/\/+$/, '') ?? '';
+  ensureDatabaseSeeded(startupBaseUrl).catch((err) => {
+    console.error('Background seed error (non-fatal):', err);
+  });
+}
+
+// Per-request guard: only ensures the schema tables exist (this returns
+// immediately once the schema is in place — it's just a flag check plus
+// one fast information_schema query on cold start). Never awaits the full
+// data seed, so bootstrap is never blocked by QR generation or row inserts.
 app.use('/api', async (req, res, next) => {
   try {
+    await ensureTablesExist();
+    // Fire QR sync in background — never awaited on the request path.
     const requestBaseUrl = getRequestBaseUrl(req);
-    await ensureDatabaseSeeded(requestBaseUrl);
-    await syncTableQrUrlsIfNeeded(requestBaseUrl);
+    syncTableQrUrlsIfNeeded(requestBaseUrl).catch(() => { /* logged inside */ });
     next();
   } catch (error) {
-    console.error('Lazy initialization error:', error);
+    console.error('Schema initialization error:', error);
     res.status(503).json({ error: 'Database is initializing. Please retry in a moment.' });
   }
 });
@@ -770,6 +784,11 @@ app.put('/api/profile', requireAuth, async (req: AuthRequest, res) => {
 // ========================
 app.get('/api/bootstrap', optionalAuth, async (_req: AuthRequest, res) => {
   try {
+    // If a fresh-database seed is currently running in the background, wait for
+    // it before querying — otherwise we'd return empty arrays to the client.
+    // On all subsequent requests seedComplete=true so this returns instantly.
+    await waitForSeedIfNeeded();
+
     const [cats, items, rawTables, activeOffers, allReviews, settingsRows] = await Promise.all([
       db.select().from(foodCategories).orderBy(foodCategories.sortOrder, foodCategories.id),
       db.select().from(menuItems).orderBy(desc(menuItems.isFeatured), menuItems.id),

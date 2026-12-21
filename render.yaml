@@ -1,5 +1,13 @@
 # Render Blueprint for Sunflower Restaurant (Backend API + Managed PostgreSQL)
 # Pair with Vercel for the frontend, OR remove BACKEND_ONLY and run `npm run build` to host both on Render.
+#
+# REQUIRED MANUAL STEPS AFTER FIRST DEPLOY:
+#   In the Render dashboard → sunflower-backend → Environment, set:
+#     CORS_ORIGIN    = https://your-app.vercel.app
+#     FRONTEND_URL   = https://your-app.vercel.app
+#     APP_URL        = https://your-app.vercel.app
+#     FIREBASE_PROJECT_ID = your-firebase-project-id   (find in Firebase console → Project settings)
+#   Then click "Save Changes" and "Manual Deploy" to restart with the new vars.
 
 databases:
   - name: sunflower-db
@@ -28,12 +36,21 @@ services:
         value: "true"
       - key: JWT_SECRET
         generateValue: true
+      # ── Set these in the Render dashboard (Environment tab). ──────────────
+      # Replace the placeholder with your actual Vercel frontend URL.
       - key: CORS_ORIGIN
         sync: false
       - key: FRONTEND_URL
         sync: false
+      # APP_URL is used by the backend to build QR code URLs that point at the
+      # correct frontend. Set to your Vercel URL, e.g. https://your-app.vercel.app
       - key: APP_URL
         sync: false
+      # Required for Firebase Admin SDK to verify Google sign-in tokens.
+      # Find this in Firebase console → Project settings → General → Project ID.
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      # ── Optional payment / image upload keys ─────────────────────────────
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
